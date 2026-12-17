@@ -29,23 +29,23 @@ validated by the collector: it reports facts the watcher decides with.
   "psiSomeAvg300": { "memory": 0, "io": 89.94, "cpu": 0 },
   "disks": { "pohunekDataFreePercent": 83.06, "homeFreePercent": 21.13 },
   "sessions": { "user": 4, "pohunek": 20 },
-  "heavyRuns": [{ "unit": "run-cargo-nextest.scope", "ageSeconds": 12 }]
+  "heavyRuns": [{ "unit": "pohunek-heavy-1-4242.scope", "ageSeconds": 12 }]
 }
 ```
 
-| Fact                           | Source                                                                                                                                                           |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `timestamp`                    | UTC clock, same format as `host-state`                                                                                                                           |
-| `swapUsedPercent`              | `/proc/meminfo` `SwapTotal` and `SwapFree`; `null` without swap, where the percentage is undefined                                                               |
-| `psiSomeAvg300.memory`         | `/proc/pressure/memory` `some avg300`                                                                                                                            |
-| `psiSomeAvg300.io`             | `/proc/pressure/io` `some avg300`                                                                                                                                |
-| `psiSomeAvg300.cpu`            | `/proc/pressure/cpu` `some avg300`                                                                                                                               |
-| `disks.pohunekDataFreePercent` | `statfs` of the Pohunek data directory (`<home>/.local/share/pohunek`), or of the running package when a host keeps its data elsewhere; `f_bavail` of `f_blocks` |
-| `disks.homeFreePercent`        | `statfs` of the exec user's home directory, which is read from the password database                                                                             |
-| `sessions.user`                | rows of `loginctl list-sessions --no-legend`                                                                                                                     |
-| `sessions.pohunek`             | active `pohunek-*-worker-*.service` units of the user manager                                                                                                    |
-| `heavyRuns[].unit`             | active user scopes named `run-*.scope`, one per agent-managers `heavy-run` scope                                                                                 |
-| `heavyRuns[].ageSeconds`       | `CLOCK_MONOTONIC` minus the `ActiveEnterTimestampMonotonic` of the unit                                                                                          |
+| Fact                           | Source                                                                                                                                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timestamp`                    | UTC clock, same format as `host-state`                                                                                                                                                                |
+| `swapUsedPercent`              | `/proc/meminfo` `SwapTotal` and `SwapFree`; `null` without swap, where the percentage is undefined                                                                                                    |
+| `psiSomeAvg300.memory`         | `/proc/pressure/memory` `some avg300`                                                                                                                                                                 |
+| `psiSomeAvg300.io`             | `/proc/pressure/io` `some avg300`                                                                                                                                                                     |
+| `psiSomeAvg300.cpu`            | `/proc/pressure/cpu` `some avg300`                                                                                                                                                                    |
+| `disks.pohunekDataFreePercent` | `statfs` of the Pohunek data directory (`<home>/.local/share/pohunek`), or of the running package when a host keeps its data elsewhere; `f_bavail` of `f_blocks`                                      |
+| `disks.homeFreePercent`        | `statfs` of the exec user's home directory, which is read from the password database                                                                                                                  |
+| `sessions.user`                | rows of `loginctl list-sessions --no-legend`                                                                                                                                                          |
+| `sessions.pohunek`             | active `pohunek-*-worker-*.service` units of the user manager                                                                                                                                         |
+| `heavyRuns[].unit`             | active user scopes of a heavy run: `pohunek-heavy-<slot>-<pid>.scope`, the name agent-managers `heavy-run` gives them, and `run-<suffix>.scope`, which systemd names a scope started without `--unit` |
+| `heavyRuns[].ageSeconds`       | `CLOCK_MONOTONIC` minus the `ActiveEnterTimestampMonotonic` of the unit                                                                                                                               |
 
 Every fact is best effort and never fatal. A fact that cannot be read is `null`
 (or an empty `heavyRuns` array) and the command still exits 0 with one line;

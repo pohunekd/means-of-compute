@@ -288,6 +288,9 @@ pub fn count_running_units(stdout: &str) -> u64 {
 }
 
 fn running_heavy_runs(env: &LoadEnv) -> Vec<HeavyRun> {
+    // agent-managers `heavy-run` starts `pohunek-heavy-<slot>-<pid>.scope`; a
+    // plain `systemd-run --user --scope` without `--unit` lets systemd name the
+    // scope `run-<suffix>.scope`, which is how the shell wrapper starts work.
     let Some(stdout) = run_user_manager(
         env,
         &[
@@ -298,6 +301,7 @@ fn running_heavy_runs(env: &LoadEnv) -> Vec<HeavyRun> {
             "ActiveState",
             "-p",
             "ActiveEnterTimestampMonotonic",
+            "pohunek-heavy-*.scope",
             "run-*.scope",
         ],
     ) else {
@@ -360,8 +364,8 @@ fn flush_unit(
     }
 }
 
-/// The active `run-*.scope` units, which agent-managers `heavy-run` starts one
-/// per heavy test scope through `systemd-run --user --scope`.
+/// The active heavy-run scopes, one per heavy test scope agent-managers
+/// `heavy-run` starts.
 pub fn heavy_runs(units: &[UnitProps], now_monotonic_secs: f64) -> Vec<HeavyRun> {
     let mut runs = Vec::new();
     for unit in units {
@@ -381,10 +385,19 @@ pub fn heavy_runs(units: &[UnitProps], now_monotonic_secs: f64) -> Vec<HeavyRun>
     runs
 }
 
+/// Whether a unit is one of the scopes a heavy run holds: the
+/// `pohunek-heavy-<slot>-<pid>.scope` unit `heavy-run` starts, or the
+/// `run-<suffix>.scope` systemd names a scope started without `--unit`.
 pub fn is_heavy_run_unit(id: &str) -> bool {
     let Some(name) = id.strip_suffix(".scope") else {
         return false;
     };
+    if let Some(rest) = name.strip_prefix("pohunek-heavy-") {
+        return rest.contains('-')
+            && rest
+                .split('-')
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    }
     let Some(rest) = name.strip_prefix("run-") else {
         return false;
     };
@@ -545,8 +558,8 @@ mod tests {
 
     #[test]
     fn user_sessions_count_data_rows_only() {
-        let text = " 1 1000 zajca -     2697    manager -    no -\n\
-                     2 1000 zajca seat0 3612    user    tty1 no -\n";
+        let text = " 1 1000 user-a -     2697    manager -    no -\n\
+                     2 1000 user-a seat0 3612    user    tty1 no -\n";
         assert_eq!(count_user_sessions(text), 2);
         assert_eq!(count_user_sessions("SESSION UID USER SEAT TTY\n"), 0);
         assert_eq!(count_user_sessions(""), 0);
@@ -592,7 +605,30 @@ mod tests {
     }
 
     #[test]
-    fn heavy_run_units_are_scopes_named_run_dash_something() {
+    fn heavy_runs_read_the_scopes_heavy_run_starts() {
+        let units = parse_show_units(
+            "Id=pohunek-heavy-1-4242.scope\nActiveState=active\nActiveEnterTimestampMonotonic=100000000\n\
+             \nId=pohunek-heavy-2-4243.scope\nActiveState=failed\nActiveEnterTimestampMonotonic=100000000\n\
+             \nId=pohunek-heavy-1.scope\nActiveState=active\nActiveEnterTimestampMonotonic=100000000\n",
+        );
+        let runs = heavy_runs(&units, 120.5);
+        assert_eq!(
+            runs,
+            vec![HeavyRun {
+                unit: "pohunek-heavy-1-4242.scope".to_string(),
+                ageSeconds: 20,
+            }]
+        );
+    }
+
+    #[test]
+    fn heavy_run_units_are_the_scopes_heavy_run_starts() {
+        assert!(is_heavy_run_unit("pohunek-heavy-1-4242.scope"));
+        assert!(is_heavy_run_unit("pohunek-heavy-12-4242.scope"));
+        assert!(!is_heavy_run_unit("pohunek-heavy-1.scope"));
+        assert!(!is_heavy_run_unit("pohunek-heavy-1-abc.scope"));
+        assert!(!is_heavy_run_unit("pohunek-heavy-.scope"));
+        assert!(!is_heavy_run_unit("pohunek-heavy-1-4242.service"));
         assert!(is_heavy_run_unit("run-r1a2b3c.scope"));
         assert!(is_heavy_run_unit("run-heavy_test-1.scope"));
         assert!(!is_heavy_run_unit("run-r1a2b3c.service"));

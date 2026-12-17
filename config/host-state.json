@@ -2,7 +2,7 @@
   "package": {
     "id": "moc.host-state",
     "version": "0.7.0",
-    "sourceDigest": "sha256:b71c0b3dc28a8183c45756573a3d36f0ddd188cb6806364f1df3522276afc0f1",
+    "sourceDigest": "sha256:b57b4cfe2248820cceb0ae9ac4ad65de7baaf06308124f0d5155cb8388b17a5b",
     "command": "host-state",
     "commands": {
       "host-state": [],

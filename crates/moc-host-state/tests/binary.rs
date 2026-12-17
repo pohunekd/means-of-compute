@@ -113,6 +113,20 @@ fn assert_count_or_null(value: &serde_json::Value, what: &str) {
     assert!(value.is_u64(), "{what} is a count or null, got {value}");
 }
 
+/// Compare one disk fact of two runs. Free space of a live filesystem moves
+/// between two samples, so allow one rounding step of drift; a fact that only
+/// one run can read stays a difference, and a null against a number fails.
+fn assert_percent_near(left: &serde_json::Value, right: &serde_json::Value, what: &str) {
+    match (left.as_f64(), right.as_f64()) {
+        (Some(left), Some(right)) => assert!(
+            (left - right).abs() <= 0.5,
+            "{what}: {left} and {right} are not the same disk"
+        ),
+        (None, None) if left.is_null() && right.is_null() => {}
+        _ => panic!("{what}: {left} and {right} disagree"),
+    }
+}
+
 /// The wire contract of the host-load line: one line, this version, these keys
 /// and nothing else, every fact in range.
 fn assert_host_load_line(line: &str) -> serde_json::Value {
@@ -258,10 +272,15 @@ fn host_load_reads_the_host_not_the_sandbox() {
         .unwrap();
     assert_eq!(sandboxed.status.code(), Some(0));
     let sandboxed = assert_host_load_line(&String::from_utf8(sandboxed.stdout).unwrap());
-    assert_eq!(
-        sandboxed["disks"], plain["disks"],
-        "the home disk comes from the password database, not from HOME"
-    );
+    // A sandbox HOME that does not exist cannot answer statfs at all, so the
+    // facts have to come from the password database either way.
+    for key in ["homeFreePercent", "pohunekDataFreePercent"] {
+        assert_percent_near(
+            &sandboxed["disks"][key],
+            &plain["disks"][key],
+            &format!("disks.{key} is the host disk, not the sandbox HOME"),
+        );
+    }
     if !plain["sessions"]["pohunek"].is_null() {
         assert!(
             !sandboxed["sessions"]["pohunek"].is_null(),

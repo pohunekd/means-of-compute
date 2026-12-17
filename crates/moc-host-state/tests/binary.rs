@@ -127,6 +127,36 @@ fn assert_percent_near(left: &serde_json::Value, right: &serde_json::Value, what
     }
 }
 
+/// The two scope shapes a heavy run holds: the `run-<suffix>.scope` unit
+/// systemd names a scope started without `--unit`, and the
+/// `pohunek-heavy-<slot>-<pid>.scope` unit `heavy-run` starts.
+fn assert_heavy_run_unit(unit: &str) {
+    let name = unit
+        .strip_suffix(".scope")
+        .unwrap_or_else(|| panic!("heavy run unit ends with .scope: {unit}"));
+    if let Some(rest) = name.strip_prefix("pohunek-heavy-") {
+        let parts: Vec<&str> = rest.split('-').collect();
+        assert!(
+            parts.len() >= 2
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit())),
+            "heavy run unit: {unit}"
+        );
+        return;
+    }
+    let rest = name
+        .strip_prefix("run-")
+        .unwrap_or_else(|| panic!("heavy run unit starts with run- or pohunek-heavy-: {unit}"));
+    assert!(
+        !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.'),
+        "heavy run unit: {unit}"
+    );
+}
+
 /// The wire contract of the host-load line: one line, this version, these keys
 /// and nothing else, every fact in range.
 fn assert_host_load_line(line: &str) -> serde_json::Value {
@@ -186,10 +216,7 @@ fn assert_host_load_line(line: &str) -> serde_json::Value {
         let run = run.as_object().expect("heavy run object");
         assert_eq!(run.len(), 2);
         let unit = run["unit"].as_str().expect("heavy run unit is a string");
-        assert!(
-            unit.starts_with("run-") && unit.ends_with(".scope"),
-            "heavy run unit: {unit}"
-        );
+        assert_heavy_run_unit(unit);
         assert!(
             run["ageSeconds"].is_u64(),
             "heavy run age: {}",

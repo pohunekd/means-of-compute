@@ -64,6 +64,49 @@ pub struct HostCapacity {
     pub policy: Policy,
 }
 
+#[allow(non_snake_case)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PsiSomeAvg300 {
+    pub memory: Option<f64>,
+    pub io: Option<f64>,
+    pub cpu: Option<f64>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiskFreePercent {
+    pub pohunekDataFreePercent: Option<f64>,
+    pub homeFreePercent: Option<f64>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionCounts {
+    pub user: Option<u64>,
+    pub pohunek: Option<u64>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeavyRun {
+    pub unit: String,
+    pub ageSeconds: u64,
+}
+
+/// The `host-load` line. Every fact is optional: a fact the host cannot
+/// report cheaply is `null` (or an empty list), never an error.
+#[allow(non_snake_case)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostLoad {
+    pub schemaVersion: String,
+    pub timestamp: String,
+    pub swapUsedPercent: Option<f64>,
+    pub psiSomeAvg300: PsiSomeAvg300,
+    pub disks: DiskFreePercent,
+    pub sessions: SessionCounts,
+    pub heavyRuns: Vec<HeavyRun>,
+}
+
 pub fn to_json_line(hc: &HostCapacity) -> String {
     let mut out = String::new();
     out.push('{');
@@ -136,6 +179,62 @@ pub fn to_json_line(hc: &HostCapacity) -> String {
     out.push_str(",\"maxConcurrentAgents\":");
     out.push_str(&format_number(hc.policy.maxConcurrentAgents));
     out.push_str("}}");
+    out.push('\n');
+    out
+}
+
+fn push_optional_number(out: &mut String, value: Option<f64>) {
+    match value {
+        Some(v) => out.push_str(&format_number(v)),
+        None => out.push_str("null"),
+    }
+}
+
+pub fn host_load_json_line(load: &HostLoad) -> String {
+    let mut out = String::new();
+    out.push('{');
+    out.push_str("\"schemaVersion\":");
+    out.push_str(&serde_json::to_string(&load.schemaVersion).unwrap());
+    out.push_str(",\"timestamp\":");
+    out.push_str(&serde_json::to_string(&load.timestamp).unwrap());
+    out.push_str(",\"swapUsedPercent\":");
+    push_optional_number(&mut out, load.swapUsedPercent);
+    out.push_str(",\"psiSomeAvg300\":{\"memory\":");
+    push_optional_number(&mut out, load.psiSomeAvg300.memory);
+    out.push_str(",\"io\":");
+    push_optional_number(&mut out, load.psiSomeAvg300.io);
+    out.push_str(",\"cpu\":");
+    push_optional_number(&mut out, load.psiSomeAvg300.cpu);
+    out.push('}');
+    out.push_str(",\"disks\":{\"pohunekDataFreePercent\":");
+    push_optional_number(&mut out, load.disks.pohunekDataFreePercent);
+    out.push_str(",\"homeFreePercent\":");
+    push_optional_number(&mut out, load.disks.homeFreePercent);
+    out.push('}');
+    out.push_str(",\"sessions\":{\"user\":");
+    match load.sessions.user {
+        Some(v) => out.push_str(&v.to_string()),
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"pohunek\":");
+    match load.sessions.pohunek {
+        Some(v) => out.push_str(&v.to_string()),
+        None => out.push_str("null"),
+    }
+    out.push('}');
+    out.push_str(",\"heavyRuns\":[");
+    for (i, run) in load.heavyRuns.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"unit\":");
+        out.push_str(&serde_json::to_string(&run.unit).unwrap());
+        out.push_str(",\"ageSeconds\":");
+        out.push_str(&run.ageSeconds.to_string());
+        out.push('}');
+    }
+    out.push(']');
+    out.push('}');
     out.push('\n');
     out
 }

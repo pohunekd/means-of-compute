@@ -1,12 +1,16 @@
 {
   "package": {
     "id": "moc.host-state",
-    "version": "0.6.0",
-    "sourceDigest": "sha256:b9ded8f68658e30e0b97c1297598fc6147164e08006cc97e7d2de4c7907274d7",
-    "command": "host-state"
+    "version": "0.7.0",
+    "sourceDigest": "sha256:b71c0b3dc28a8183c45756573a3d36f0ddd188cb6806364f1df3522276afc0f1",
+    "command": "host-state",
+    "commands": {
+      "host-state": [],
+      "host-load": ["host-load"]
+    }
   },
   "collector": {
-    "acceptedVersions": ["0.3.0", "0.4.0", "0.5.0", "0.6.0"],
+    "acceptedVersions": ["0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0"],
     "pluginTimeoutMs": 10000,
     "transportMarginMs": 2000,
     "maxOutputBytes": 16384,

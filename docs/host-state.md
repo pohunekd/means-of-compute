@@ -1,9 +1,11 @@
 # Host state plugin
 
-The host probe from `crates/moc-host-state` ships to fleet hosts as a Rust `moc-host-state` binary (0.6.0) bundled as a plugin package.
+The host probe from `crates/moc-host-state` ships to fleet hosts as a Rust `moc-host-state` binary (0.7.0) bundled as a plugin package.
 A Pohunek daemon from 0.38.1 on runs the plugin as a package command
 (`package-commands-v1`) on each host and carries its `HostCapacity` output back
 to the coordinator, where the collector validates it before placement sees it.
+The same binary answers `host-load`, which reports current host load for the
+host watcher.
 
 ## Collector
 
@@ -12,13 +14,61 @@ output in parallel through `HostStatePort` and turns each reply into one
 `HostObservation`: `reported` with the validated `HostCapacity`, or
 `unavailable` with a cause. A failure never yields an idle host.
 
+## Host load
+
+`moc-host-state host-load` prints exactly one `host-load-v1` JSON line and
+exits 0. It takes no arguments; the `host-state` arguments (`--facts`,
+`--scenario`) are rejected with exit 2. Unlike `HostCapacity`, the line is not
+validated by the collector: it reports facts the watcher decides with.
+
+```json
+{
+  "schemaVersion": "host-load-v1",
+  "timestamp": "2026-12-17T09:07:55.887Z",
+  "swapUsedPercent": 57.6,
+  "psiSomeAvg300": { "memory": 0, "io": 89.94, "cpu": 0 },
+  "disks": { "pohunekDataFreePercent": 83.06, "homeFreePercent": 21.13 },
+  "sessions": { "user": 4, "pohunek": 20 },
+  "heavyRuns": [{ "unit": "run-cargo-nextest.scope", "ageSeconds": 12 }]
+}
+```
+
+| Fact                           | Source                                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timestamp`                    | UTC clock, same format as `host-state`                                                                                                                           |
+| `swapUsedPercent`              | `/proc/meminfo` `SwapTotal` and `SwapFree`; `null` without swap, where the percentage is undefined                                                               |
+| `psiSomeAvg300.memory`         | `/proc/pressure/memory` `some avg300`                                                                                                                            |
+| `psiSomeAvg300.io`             | `/proc/pressure/io` `some avg300`                                                                                                                                |
+| `psiSomeAvg300.cpu`            | `/proc/pressure/cpu` `some avg300`                                                                                                                               |
+| `disks.pohunekDataFreePercent` | `statfs` of the Pohunek data directory (`<home>/.local/share/pohunek`), or of the running package when a host keeps its data elsewhere; `f_bavail` of `f_blocks` |
+| `disks.homeFreePercent`        | `statfs` of the exec user's home directory, which is read from the password database                                                                             |
+| `sessions.user`                | rows of `loginctl list-sessions --no-legend`                                                                                                                     |
+| `sessions.pohunek`             | active `pohunek-*-worker-*.service` units of the user manager                                                                                                    |
+| `heavyRuns[].unit`             | active user scopes named `run-*.scope`, one per agent-managers `heavy-run` scope                                                                                 |
+| `heavyRuns[].ageSeconds`       | `CLOCK_MONOTONIC` minus the `ActiveEnterTimestampMonotonic` of the unit                                                                                          |
+
+Every fact is best effort and never fatal. A fact that cannot be read is `null`
+(or an empty `heavyRuns` array) and the command still exits 0 with one line;
+the percentages are `null` rather than `0` when they are unknown, so a watcher
+never reads a missing fact as an idle host. The data directory is named by the
+XDG default, because the environment cannot answer it: the sandbox has its own
+`XDG_DATA_HOME`. A host whose data and home directories share a filesystem
+reports the same percentage twice, which is the truth for that host.
+
+`host-load` runs as the same package command as `host-state`, whose sandbox has
+its own `HOME`, `XDG_RUNTIME_DIR` and `TMPDIR`. The facts therefore come from the
+host and never from that environment: the home directory from the password
+database (`getpwuid_r`) and the user manager over `/run/user/<uid>`, which the
+`systemctl --user` and `loginctl` children receive explicitly. Both user-manager
+facts are `null` when the host has no user manager socket.
+
 ## Package contents
 
 `plugin:build` assembles one per-target directory:
 
 ```text
 moc-host-state-<version>-<target>/
-  runtime.toml                package manifest consumed by the host daemon
+  runtime.toml                package manifest: one [commands.*] table per command (host-state, host-load)
   bin/moc-host-state          Rust binary (crates/moc-host-state)
   config/plugin.json          fleet-wide host file path
   config/probe.json           fleet-wide probe policy and macOS tool paths
@@ -148,17 +198,17 @@ Install on each host locally (plugin commands are local only; `--host` is reject
 pohunek plugin link <dir>
 # compare the printed digest with other hosts of the same target
 pohunek plugin link <dir> --yes
-pohunek plugin enable moc.host-state --version 0.6.0
-pohunek plugin select moc.host-state --version 0.6.0
+pohunek plugin enable moc.host-state --version 0.7.0
+pohunek plugin select moc.host-state --version 0.7.0
 ```
 
-Rollback is `pohunek plugin select moc.host-state --version <previous>` (for example `0.5.0`);
+Rollback is `pohunek plugin select moc.host-state --version <previous>` (for example `0.6.0`);
 hosts keep their installed TS versions as the rollback until a later retirement issue.
 
 Rebuilding the TS package: check out the first parent of
 
 ```sh
-git log --reverse --format=%H -G'"version": "0.6.0"' -- config/host-state.json | head -1
+git log --reverse --format=%H -G'"version": "0.7.0"' -- config/host-state.json | head -1
 ```
 
 and run `bun run plugin:build --out <dir>` there.
@@ -248,4 +298,4 @@ excluded`, where `N` counts all candidates. Otherwise the `place()` reason
 
 ## Rust probe
 
-The Rust port lives in `crates/moc-host-state/` and is checked with `bun run gates:rs`. Parity rules with the TypeScript probe are documented in `crates/moc-host-state/src/lib.rs`. Packaging uses the Rust binary as `moc-host-state-0.6.0-<target>/` with `bin/moc-host-state` and `build.json` fields `rustcVersion`, `cargoTarget` and `binarySha256`.
+The Rust port lives in `crates/moc-host-state/` and is checked with `bun run gates:rs`. Parity rules with the TypeScript probe are documented in `crates/moc-host-state/src/lib.rs`. Packaging uses the Rust binary as `moc-host-state-0.7.0-<target>/` with `bin/moc-host-state` and `build.json` fields `rustcVersion`, `cargoTarget` and `binarySha256`.

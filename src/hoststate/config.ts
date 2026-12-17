@@ -6,6 +6,8 @@ export type HostStatePackage = {
   readonly version: string;
   readonly sourceDigest: string;
   readonly command: string;
+  /** Every command the package exports, mapped to its arguments. */
+  readonly commands: Readonly<Record<string, readonly string[]>>;
 };
 
 export type HostStateCollector = {
@@ -25,6 +27,7 @@ const packageIdPattern = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
 const versionPattern = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const sourceDigestPattern = /^sha256:[0-9a-f]{64}$/;
 const commandPattern = /^[a-z][a-z0-9-]{0,31}$/;
+const commandArgPattern = /^[A-Za-z0-9_./=-]{1,64}$/;
 
 function fail(key: string): never {
   throw new Error(`config host-state.json: invalid ${key}`);
@@ -56,7 +59,7 @@ export function loadHostStateConfig(path: string): HostStateConfig {
     fail("package");
   }
   const fields = pkg as Record<string, unknown>;
-  const expectedPackageKeys = ["id", "version", "sourceDigest", "command"];
+  const expectedPackageKeys = ["id", "version", "sourceDigest", "command", "commands"];
   for (const key of expectedPackageKeys) {
     if (!(key in fields)) {
       fail(`package.${key}`);
@@ -82,6 +85,33 @@ export function loadHostStateConfig(path: string): HostStateConfig {
   const command = fields["command"];
   if (typeof command !== "string" || !commandPattern.test(command)) {
     fail("package.command");
+  }
+  const commandsRaw = fields["commands"];
+  if (typeof commandsRaw !== "object" || commandsRaw === null || Array.isArray(commandsRaw)) {
+    fail("package.commands");
+  }
+  const commandFields = commandsRaw as Record<string, unknown>;
+  const commandNames = Object.keys(commandFields);
+  if (commandNames.length === 0 || commandNames.length > 8) {
+    fail("package.commands");
+  }
+  const commands: Record<string, string[]> = {};
+  for (const name of commandNames) {
+    if (!commandPattern.test(name)) {
+      fail(`package.commands.${name}`);
+    }
+    const args = commandFields[name];
+    if (
+      !Array.isArray(args) ||
+      args.length > 4 ||
+      !args.every((arg): arg is string => typeof arg === "string" && commandArgPattern.test(arg))
+    ) {
+      fail(`package.commands.${name}`);
+    }
+    commands[name] = [...args] as string[];
+  }
+  if (!(command in commands)) {
+    fail("package.commands");
   }
   const collectorRaw = root["collector"];
   if (typeof collectorRaw !== "object" || collectorRaw === null || Array.isArray(collectorRaw)) {
@@ -143,6 +173,7 @@ export function loadHostStateConfig(path: string): HostStateConfig {
       version,
       sourceDigest,
       command,
+      commands,
     },
     collector: {
       acceptedVersions: [...acceptedVersions] as readonly string[],

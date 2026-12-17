@@ -16,6 +16,7 @@ const CONFIG: HostStateConfig = {
     version: "0.1.0",
     sourceDigest: `sha256:${"a".repeat(64)}`,
     command: "host-state",
+    commands: { "host-state": [], "host-load": ["host-load"] },
   },
   collector: {
     acceptedVersions: ["0.1.0"],

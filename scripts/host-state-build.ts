@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { loadHostStateConfig } from "../src/hoststate/config.js";
+import { runtimeToml } from "../src/hoststate/descriptor.js";
 import { listHostStateDigestInputs } from "./host-state-digest.ts";
 
 const root = process.cwd();
@@ -344,19 +345,8 @@ const buildJson = {
 };
 writeFileSync(join(dir, "build.json"), `${JSON.stringify(buildJson, null, 2)}\n`);
 
-const runtimeToml = [
-  "schema = 1",
-  `id = "${config.package.id}"`,
-  `version = "${version}"`,
-  "runtime_api = 1",
-  `requires = ["package-commands-v1"]`,
-  "",
-  `[commands.${config.package.command}]`,
-  `program = "bin/moc-host-state"`,
-  `args = []`,
-  `expose = "peers"`,
-  "",
-].join("\n");
-writeFileSync(join(dir, "runtime.toml"), runtimeToml);
+// Every command of the package becomes its own descriptor table: the
+// collector's command and the host watcher's load command share one binary.
+writeFileSync(join(dir, "runtime.toml"), runtimeToml(config));
 
 console.log(`plugin:build: wrote 1 package(s) to ${out}`);

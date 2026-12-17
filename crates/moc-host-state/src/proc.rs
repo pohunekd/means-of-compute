@@ -18,6 +18,19 @@ pub fn run(
     args: &[String],
     stderr: StderrMode,
 ) -> Result<(Option<i32>, String), String> {
+    run_with_env(program, args, stderr, &[])
+}
+
+/// [`run`], with `envs` set on the child on top of the inherited environment.
+/// The load reader needs this for `systemctl --user`: a package command runs in
+/// a sandbox whose `XDG_RUNTIME_DIR` points at a private directory, so the user
+/// manager is reachable only when the child is pointed at the host's own.
+pub fn run_with_env(
+    program: &str,
+    args: &[String],
+    stderr: StderrMode,
+    envs: &[(&str, &str)],
+) -> Result<(Option<i32>, String), String> {
     let resolved = if program.contains('/') {
         None
     } else {
@@ -58,6 +71,7 @@ pub fn run(
     let mut cmd = std::process::Command::new(program_to_spawn);
     cmd.arg0(program);
     cmd.args(args);
+    cmd.envs(envs.iter().copied());
     cmd.stdin(std::process::Stdio::null());
     cmd.stdout(std::process::Stdio::piped());
     match stderr {

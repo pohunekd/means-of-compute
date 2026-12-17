@@ -10,6 +10,7 @@ const PACKAGE_CONFIG: HostStateConfig["package"] = {
   version: "0.1.0",
   sourceDigest: `sha256:${"a".repeat(64)}`,
   command: "host-state",
+  commands: { "host-state": [], "host-load": ["host-load"] },
 };
 
 const PLACEMENT: PlacementConfig = {
